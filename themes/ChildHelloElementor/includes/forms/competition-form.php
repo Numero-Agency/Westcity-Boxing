@@ -309,10 +309,10 @@ function wcb_handle_competition_submission() {
 
     // Debug form submission data
     if (current_user_can('administrator')) {
-        error_log('Competition Form Submission Debug:');
-        error_log('POST Data: ' . print_r($_POST, true));
-        error_log('Students Involved: ' . print_r($_POST['students_involved'], true));
-        error_log('Student Results: ' . print_r($_POST['student_results'], true));
+        wcb_debug_log('Competition Form Submission Debug:');
+        wcb_debug_log('POST Data: ' . print_r($_POST, true));
+        wcb_debug_log('Students Involved: ' . print_r($_POST['students_involved'], true));
+        wcb_debug_log('Student Results: ' . print_r($_POST['student_results'], true));
     }
     
     // Save basic ACF fields
@@ -358,10 +358,10 @@ function wcb_handle_competition_submission() {
     
     // Debug what was actually saved
     if (current_user_can('administrator')) {
-        error_log('Saved Students Involved: ' . print_r(get_field('students_involved', $post_id), true));
-        error_log('Saved Student Detailed Results: ' . print_r(get_field('student_detailed_results', $post_id), true));
-        error_log('Saved Total Wins: ' . get_field('results_wins', $post_id));
-        error_log('Saved Total Losses: ' . get_field('results_lost', $post_id));
+        wcb_debug_log('Saved Students Involved: ' . print_r(get_field('students_involved', $post_id), true));
+        wcb_debug_log('Saved Student Detailed Results: ' . print_r(get_field('student_detailed_results', $post_id), true));
+        wcb_debug_log('Saved Total Wins: ' . get_field('results_wins', $post_id));
+        wcb_debug_log('Saved Total Losses: ' . get_field('results_lost', $post_id));
     }
 
     return ['success' => true, 'post_id' => $post_id];

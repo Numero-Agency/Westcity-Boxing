@@ -242,16 +242,16 @@ function single_session_shortcode($atts) {
     
     // Debug: Log what we're getting from ACF
     if (current_user_can('administrator')) {
-        error_log('Session ID: ' . $session_id);
-        error_log('Session Type: ' . $session_type . ' (slug: ' . $session_type_slug . ')');
-        error_log('Is Intervention: ' . ($is_intervention ? 'Yes' : 'No'));
+        wcb_debug_log('Session ID: ' . $session_id);
+        wcb_debug_log('Session Type: ' . $session_type . ' (slug: ' . $session_type_slug . ')');
+        wcb_debug_log('Is Intervention: ' . ($is_intervention ? 'Yes' : 'No'));
         
         if ($is_intervention) {
-            error_log('Student Involved: ' . print_r($student_involved, true));
-            error_log('Staff Members: ' . print_r($staff_members_who_attended, true));
+            wcb_debug_log('Student Involved: ' . print_r($student_involved, true));
+            wcb_debug_log('Staff Members: ' . print_r($staff_members_who_attended, true));
         } else {
-            error_log('Attendance Data: ' . print_r($attendance_data, true));
-            error_log('Associated Student: ' . print_r($associated_student, true));
+            wcb_debug_log('Attendance Data: ' . print_r($attendance_data, true));
+            wcb_debug_log('Associated Student: ' . print_r($associated_student, true));
         }
     }
 
@@ -595,9 +595,9 @@ function single_session_shortcode($atts) {
 
                             // Debug instructor field if enabled
                             if (current_user_can('administrator') && isset($_GET['debug'])) {
-                                error_log('Instructor Debug for Session ID: ' . $session_id);
-                                error_log('ACF Instructor Field: ' . print_r($instructor_field, true));
-                                error_log('Post Author: ' . $session->post_author);
+                                wcb_debug_log('Instructor Debug for Session ID: ' . $session_id);
+                                wcb_debug_log('ACF Instructor Field: ' . print_r($instructor_field, true));
+                                wcb_debug_log('Post Author: ' . $session->post_author);
                             }
 
                             // Handle both old format (user ID) and new format (text name)
@@ -645,11 +645,11 @@ function single_session_shortcode($atts) {
                             }
 
                             if (current_user_can('administrator') && isset($_GET['debug'])) {
-                                error_log('Final Instructor Name: ' . $instructor_name);
-                                error_log('Instructor User Object: ' . ($instructor_user ? 'Found' : 'Not found'));
-                                error_log('Raw Instructor Field: ' . print_r($instructor_field, true));
-                                error_log('Raw Instructor Field Type: ' . gettype($instructor_field));
-                                error_log('Is Empty Check: ' . (empty($instructor_field) ? 'Yes' : 'No'));
+                                wcb_debug_log('Final Instructor Name: ' . $instructor_name);
+                                wcb_debug_log('Instructor User Object: ' . ($instructor_user ? 'Found' : 'Not found'));
+                                wcb_debug_log('Raw Instructor Field: ' . print_r($instructor_field, true));
+                                wcb_debug_log('Raw Instructor Field Type: ' . gettype($instructor_field));
+                                wcb_debug_log('Is Empty Check: ' . (empty($instructor_field) ? 'Yes' : 'No'));
                             }
                             ?>
                             <?php if (!empty($instructor_name)): ?>
@@ -782,7 +782,7 @@ function single_session_shortcode($atts) {
                         
                         // Debug: Check all possible field variations
                         if (current_user_can('administrator') && isset($_GET['debug'])) {
-                            error_log('Session Notes Debug for Session ID: ' . $session_id);
+                            wcb_debug_log('Session Notes Debug for Session ID: ' . $session_id);
                             
                             // Try multiple field name variations including the exact ACF field names
                             $field_variations = [
@@ -811,7 +811,7 @@ function single_session_shortcode($atts) {
                             foreach ($field_variations as $field_name) {
                                 $value = get_field($field_name, $session_id);
                                 if (!empty($value)) {
-                                    error_log("Field '{$field_name}': " . print_r($value, true));
+                                    wcb_debug_log("Field '{$field_name}': " . print_r($value, true));
                                 }
                             }
                         }
@@ -851,7 +851,7 @@ function single_session_shortcode($atts) {
                                 <?php 
                                 // Debug the student intervention field
                                 if (current_user_can('administrator') && isset($_GET['debug'])) {
-                                    error_log('Student Intervention Field Debug: ' . print_r($student_intervention, true));
+                                    wcb_debug_log('Student Intervention Field Debug: ' . print_r($student_intervention, true));
                                 }
                                 
                                 // Handle different possible data formats

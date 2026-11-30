@@ -528,7 +528,7 @@ if (!function_exists('wcb_referral_form_shortcode')) {
 if (!function_exists('wcb_handle_referral_submission')) {
      function wcb_handle_referral_submission() {
          // Log each time this function is called
-         error_log('WCB: wcb_handle_referral_submission called at ' . date('H:i:s.u'));
+         wcb_debug_log('WCB: wcb_handle_referral_submission called at ' . date('H:i:s.u'));
 
          
          // Validate required fields (contact_email is optional since kids may not have email)
@@ -564,7 +564,7 @@ if (!function_exists('wcb_handle_referral_submission')) {
         ];
         
          $post_id = wp_insert_post($post_data);
-         error_log('WCB: wp_insert_post returned ID: ' . $post_id . ' at ' . date('H:i:s.u'));
+         wcb_debug_log('WCB: wp_insert_post returned ID: ' . $post_id . ' at ' . date('H:i:s.u'));
          
          if (is_wp_error($post_id)) {
              return ['success' => false, 'message' => 'Failed to create referral: ' . $post_id->get_error_message()];

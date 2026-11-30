@@ -221,7 +221,7 @@ function wcb_family_dashboard_shortcode($atts) {
         <div class="link-child-section" id="link-child">
             <h3>Link Your Child's Account</h3>
             <div class="link-child-form">
-                <p>If your child already has a membership account, you can link it to your family dashboard:</p>
+                <p>If your child already has a membership account, you can link it to your family dashboard. We'll email a confirmation link to the email address on your child's membership, and they'll appear here once it's clicked.</p>
                 <form id="link-child-form" class="simple-form">
                     <div class="form-group">
                         <label for="child_email">Child's Email or Username:</label>

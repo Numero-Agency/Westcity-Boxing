@@ -5220,7 +5220,7 @@ function get_active_members_in_date_range($date_from, $date_to) {
     }
     
     // DEBUG: Log the date range query
-    error_log("DEBUG: Getting active members from $date_from to $date_to");
+    wcb_debug_log("DEBUG: Getting active members from $date_from to $date_to");
     
     // Get users who had active memberships during the specified date range
     // A membership is "active during range" if:
@@ -5243,7 +5243,7 @@ function get_active_members_in_date_range($date_from, $date_to) {
     $member_ids = array_column($results, 'ID');
     
     // DEBUG: Log the count
-    error_log("DEBUG: Found " . count($member_ids) . " active members in date range");
+    wcb_debug_log("DEBUG: Found " . count($member_ids) . " active members in date range");
     
     return $member_ids;
 }
@@ -5261,7 +5261,7 @@ function get_non_renewed_members($date_from, $date_to) {
     }
     
     // DEBUG: Let's see what we're actually querying
-    error_log("DEBUG: Querying non-renewed members from $date_from to $date_to");
+    wcb_debug_log("DEBUG: Querying non-renewed members from $date_from to $date_to");
     
     // Get all transactions that expired within the date range
     $expired_transactions = $wpdb->get_results($wpdb->prepare("
@@ -5277,7 +5277,7 @@ function get_non_renewed_members($date_from, $date_to) {
     ", $date_from, $date_to));
     
     // DEBUG: Log how many expired transactions we found
-    error_log("DEBUG: Found " . count($expired_transactions) . " expired transactions in date range");
+    wcb_debug_log("DEBUG: Found " . count($expired_transactions) . " expired transactions in date range");
     
     $non_renewed_members = [];
     
@@ -5311,13 +5311,13 @@ function get_non_renewed_members($date_from, $date_to) {
                 ];
                 
                 // DEBUG: Log each non-renewed member
-                error_log("DEBUG: Non-renewed member: {$expired_txn->display_name} - {$expired_txn->program_name} expired on {$expired_date}");
+                wcb_debug_log("DEBUG: Non-renewed member: {$expired_txn->display_name} - {$expired_txn->program_name} expired on {$expired_date}");
             }
         }
     }
     
     // DEBUG: Log final count
-    error_log("DEBUG: Final non-renewed count: " . count($non_renewed_members));
+    wcb_debug_log("DEBUG: Final non-renewed count: " . count($non_renewed_members));
     
     return array_values($non_renewed_members);
 }

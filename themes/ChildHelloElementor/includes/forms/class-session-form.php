@@ -114,9 +114,9 @@ function wcb_class_session_form_shortcode() {
     $standalone_memberships = wcb_get_standalone_memberships();
     
     // Debug: Log what we're getting
-    error_log('Standalone memberships count: ' . count($standalone_memberships));
+    wcb_debug_log('Standalone memberships count: ' . count($standalone_memberships));
     foreach ($standalone_memberships as $membership) {
-        error_log('Found membership: ID=' . $membership->ID . ', Title=' . $membership->post_title . ', Status=' . $membership->post_status);
+        wcb_debug_log('Found membership: ID=' . $membership->ID . ', Title=' . $membership->post_title . ', Status=' . $membership->post_status);
     }
     
     // Note: Members will be loaded dynamically via AJAX when a group is selected
@@ -1001,11 +1001,11 @@ function wcb_get_standalone_memberships() {
     foreach ($all_memberships as $membership) {
         if (in_array($membership->ID, $standalone_membership_ids)) {
             $memberships[] = $membership;
-            error_log('Found standalone membership: ID=' . $membership->ID . ', Title=' . $membership->post_title);
+            wcb_debug_log('Found standalone membership: ID=' . $membership->ID . ', Title=' . $membership->post_title);
         }
     }
     
-    error_log('Returning ' . count($memberships) . ' standalone memberships from ' . count($all_memberships) . ' total memberships');
+    wcb_debug_log('Returning ' . count($memberships) . ' standalone memberships from ' . count($all_memberships) . ' total memberships');
     return $memberships;
 }
 

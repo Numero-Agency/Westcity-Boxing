@@ -39,14 +39,14 @@ function wcb_format_community_date_for_display($date_value, $fallback_date = nul
 function wcb_extract_time_from_datetime($date_value) {
     // Debug: Log the input value (only for administrators)
     if (current_user_can('administrator')) {
-        error_log("=== TIME EXTRACTION DEBUG ===");
-        error_log("Input date_value: '" . $date_value . "'");
+        wcb_debug_log("=== TIME EXTRACTION DEBUG ===");
+        wcb_debug_log("Input date_value: '" . $date_value . "'");
     }
 
     // Handle empty/null values
     if (empty($date_value)) {
         if (current_user_can('administrator')) {
-            error_log("Date value is empty, returning empty string");
+            wcb_debug_log("Date value is empty, returning empty string");
         }
         return '';
     }
@@ -57,8 +57,8 @@ function wcb_extract_time_from_datetime($date_value) {
         $minute = intval($matches[5]);
 
         if (current_user_can('administrator')) {
-            error_log("Matched datetime-local format: " . $matches[0]);
-            error_log("Extracted hour: $hour, minute: $minute");
+            wcb_debug_log("Matched datetime-local format: " . $matches[0]);
+            wcb_debug_log("Extracted hour: $hour, minute: $minute");
         }
 
         return date('g:i A', mktime($hour, $minute, 0));
@@ -70,8 +70,8 @@ function wcb_extract_time_from_datetime($date_value) {
         $minute = intval($matches[5]);
 
         if (current_user_can('administrator')) {
-            error_log("Matched datetime with space format: " . $matches[0]);
-            error_log("Extracted hour: $hour, minute: $minute");
+            wcb_debug_log("Matched datetime with space format: " . $matches[0]);
+            wcb_debug_log("Extracted hour: $hour, minute: $minute");
         }
 
         return date('g:i A', mktime($hour, $minute, 0));
@@ -84,8 +84,8 @@ function wcb_extract_time_from_datetime($date_value) {
         $second = intval($matches[6]);
 
         if (current_user_can('administrator')) {
-            error_log("Matched MySQL datetime format: " . $matches[0]);
-            error_log("Extracted hour: $hour, minute: $minute, second: $second");
+            wcb_debug_log("Matched MySQL datetime format: " . $matches[0]);
+            wcb_debug_log("Extracted hour: $hour, minute: $minute, second: $second");
         }
 
         return date('g:i A', mktime($hour, $minute, $second));
@@ -97,8 +97,8 @@ function wcb_extract_time_from_datetime($date_value) {
         $minute = intval($matches[2]);
 
         if (current_user_can('administrator')) {
-            error_log("Matched time-only format: " . $matches[0]);
-            error_log("Extracted hour: $hour, minute: $minute");
+            wcb_debug_log("Matched time-only format: " . $matches[0]);
+            wcb_debug_log("Extracted hour: $hour, minute: $minute");
         }
 
         return date('g:i A', mktime($hour, $minute, 0));
@@ -111,9 +111,9 @@ function wcb_extract_time_from_datetime($date_value) {
         $minute = date('i', $timestamp);
 
         if (current_user_can('administrator')) {
-            error_log("Using strtotime fallback");
-            error_log("Parsed timestamp: $timestamp");
-            error_log("Extracted hour: $hour, minute: $minute");
+            wcb_debug_log("Using strtotime fallback");
+            wcb_debug_log("Parsed timestamp: $timestamp");
+            wcb_debug_log("Extracted hour: $hour, minute: $minute");
         }
 
         // Only return time if it's not midnight (which often means no time was provided)
@@ -123,8 +123,8 @@ function wcb_extract_time_from_datetime($date_value) {
     }
 
     if (current_user_can('administrator')) {
-        error_log("No time pattern matched, returning empty string");
-        error_log("=== END TIME EXTRACTION DEBUG ===");
+        wcb_debug_log("No time pattern matched, returning empty string");
+        wcb_debug_log("=== END TIME EXTRACTION DEBUG ===");
     }
 
     return '';
@@ -1582,10 +1582,10 @@ function wcb_ajax_load_community_sessions() {
 
         // Debug: Log session data for administrators
         if (current_user_can('administrator')) {
-            error_log("=== SESSION DEBUG ===");
-            error_log("Session ID: " . $session->ID);
-            error_log("Session Title: " . $session->post_title);
-            error_log("Post Date: " . $session->post_date);
+            wcb_debug_log("=== SESSION DEBUG ===");
+            wcb_debug_log("Session ID: " . $session->ID);
+            wcb_debug_log("Session Title: " . $session->post_title);
+            wcb_debug_log("Post Date: " . $session->post_date);
         }
 
         // Try multiple ways to get the date
@@ -1595,7 +1595,7 @@ function wcb_ajax_load_community_sessions() {
         if (!empty($session_date)) {
             $date_to_use = $session_date;
             if (current_user_can('administrator')) {
-                error_log("Using ACF field value: '" . $session_date . "'");
+                wcb_debug_log("Using ACF field value: '" . $session_date . "'");
             }
         }
 
@@ -1605,7 +1605,7 @@ function wcb_ajax_load_community_sessions() {
             if (!empty($raw_meta)) {
                 $date_to_use = $raw_meta;
                 if (current_user_can('administrator')) {
-                    error_log("Using raw meta value: '" . $raw_meta . "'");
+                    wcb_debug_log("Using raw meta value: '" . $raw_meta . "'");
                 }
             }
         }
@@ -1616,7 +1616,7 @@ function wcb_ajax_load_community_sessions() {
             if (!empty($field_meta)) {
                 $date_to_use = $field_meta;
                 if (current_user_can('administrator')) {
-                    error_log("Using field_ prefixed meta: '" . $field_meta . "'");
+                    wcb_debug_log("Using field_ prefixed meta: '" . $field_meta . "'");
                 }
             }
         }
@@ -1627,7 +1627,7 @@ function wcb_ajax_load_community_sessions() {
             if (!empty($raw_backup)) {
                 $date_to_use = $raw_backup;
                 if (current_user_can('administrator')) {
-                    error_log("Using raw backup meta: '" . $raw_backup . "'");
+                    wcb_debug_log("Using raw backup meta: '" . $raw_backup . "'");
                 }
             }
         }
@@ -1637,12 +1637,12 @@ function wcb_ajax_load_community_sessions() {
             // Use the post's publish date directly
             $date_to_use = $session->post_date; // This is in YYYY-MM-DD HH:MM:SS format
             if (current_user_can('administrator')) {
-                error_log("Using post date fallback: '" . $session->post_date . "'");
+                wcb_debug_log("Using post date fallback: '" . $session->post_date . "'");
             }
         }
 
         if (current_user_can('administrator')) {
-            error_log("Final date_to_use: '" . $date_to_use . "'");
+            wcb_debug_log("Final date_to_use: '" . $date_to_use . "'");
         }
 
         // Format the date using our helper function
@@ -1658,7 +1658,7 @@ function wcb_ajax_load_community_sessions() {
             if ($post_time !== '12:00 AM' && $post_time !== '12:00 AM') {
                 $formatted_time = $post_time;
                 if (current_user_can('administrator')) {
-                    error_log("Using post time as fallback: '" . $post_time . "'");
+                    wcb_debug_log("Using post time as fallback: '" . $post_time . "'");
                 }
             }
         }
@@ -1668,14 +1668,14 @@ function wcb_ajax_load_community_sessions() {
         if (empty($formatted_time) && !empty($session_date)) {
             $formatted_time = wcb_extract_time_from_datetime($session_date);
             if (current_user_can('administrator') && !empty($formatted_time)) {
-                error_log("Extracted time from original ACF field: '" . $formatted_time . "'");
+                wcb_debug_log("Extracted time from original ACF field: '" . $formatted_time . "'");
             }
         }
 
         if (current_user_can('administrator')) {
-            error_log("Formatted date: '" . $formatted_date . "'");
-            error_log("Formatted time: '" . $formatted_time . "'");
-            error_log("=== END SESSION DEBUG ===");
+            wcb_debug_log("Formatted date: '" . $formatted_date . "'");
+            wcb_debug_log("Formatted time: '" . $formatted_time . "'");
+            wcb_debug_log("=== END SESSION DEBUG ===");
         }
         
         $instructor = $instructor_id ? get_user_by('ID', $instructor_id) : null;
@@ -1804,9 +1804,9 @@ function wcb_ajax_add_community_session() {
             $saved_date = get_field('session_date', $post_id);
             $saved_meta = get_post_meta($post_id, 'session_date', true);
             $saved_raw = get_post_meta($post_id, '_wcb_session_datetime_raw', true);
-            error_log("Saved ACF field: '" . $saved_date . "'");
-            error_log("Saved meta field: '" . $saved_meta . "'");
-            error_log("Saved raw backup: '" . $saved_raw . "'");
+            wcb_debug_log("Saved ACF field: '" . $saved_date . "'");
+            wcb_debug_log("Saved meta field: '" . $saved_meta . "'");
+            wcb_debug_log("Saved raw backup: '" . $saved_raw . "'");
         }
 
         wp_send_json_success('Session added successfully');
@@ -2038,13 +2038,13 @@ function wcb_get_user_community_session_count($user_id) {
 
     // Debug: Log for administrators
     if (current_user_can('administrator')) {
-        error_log("=== COMMUNITY SESSION DEBUG ===");
-        error_log("Checking sessions for user ID: " . $user_id);
-        error_log("Found " . count($community_sessions) . " community sessions");
+        wcb_debug_log("=== COMMUNITY SESSION DEBUG ===");
+        wcb_debug_log("Checking sessions for user ID: " . $user_id);
+        wcb_debug_log("Found " . count($community_sessions) . " community sessions");
 
         // Debug: Show all session IDs and titles
         foreach ($community_sessions as $session) {
-            error_log("Session found: ID=" . $session->ID . ", Title=" . $session->post_title);
+            wcb_debug_log("Session found: ID=" . $session->ID . ", Title=" . $session->post_title);
         }
     }
 
@@ -2055,13 +2055,13 @@ function wcb_get_user_community_session_count($user_id) {
 
         // Debug: Log attendance data
         if (current_user_can('administrator')) {
-            error_log("Session " . $session->ID . ":");
-            error_log("  - ACF attendance: " . print_r($attendance, true));
-            error_log("  - Raw meta attendance: " . print_r($attendance_raw, true));
+            wcb_debug_log("Session " . $session->ID . ":");
+            wcb_debug_log("  - ACF attendance: " . print_r($attendance, true));
+            wcb_debug_log("  - Raw meta attendance: " . print_r($attendance_raw, true));
 
             // Check all meta fields for this session
             $all_meta = get_post_meta($session->ID);
-            error_log("  - All meta fields: " . print_r($all_meta, true));
+            wcb_debug_log("  - All meta fields: " . print_r($all_meta, true));
         }
 
         // Check both ACF and raw meta data
@@ -2071,7 +2071,7 @@ function wcb_get_user_community_session_count($user_id) {
         if (is_array($attendance_to_check) && in_array($user_id, $attendance_to_check)) {
             $session_count++;
             if (current_user_can('administrator')) {
-                error_log("User " . $user_id . " found in session " . $session->ID);
+                wcb_debug_log("User " . $user_id . " found in session " . $session->ID);
             }
         } elseif (is_array($attendance_to_check)) {
             // Convert attendance array to integers and check again
@@ -2079,15 +2079,15 @@ function wcb_get_user_community_session_count($user_id) {
             if (in_array(intval($user_id), $attendance_ids)) {
                 $session_count++;
                 if (current_user_can('administrator')) {
-                    error_log("User " . $user_id . " found in session " . $session->ID . " (after int conversion)");
+                    wcb_debug_log("User " . $user_id . " found in session " . $session->ID . " (after int conversion)");
                 }
             }
         }
     }
 
     if (current_user_can('administrator')) {
-        error_log("Final session count for user " . $user_id . ": " . $session_count);
-        error_log("=== END COMMUNITY SESSION DEBUG ===");
+        wcb_debug_log("Final session count for user " . $user_id . ": " . $session_count);
+        wcb_debug_log("=== END COMMUNITY SESSION DEBUG ===");
     }
 
     return $session_count;

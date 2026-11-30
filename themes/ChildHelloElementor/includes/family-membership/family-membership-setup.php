@@ -482,7 +482,18 @@ function wcb_get_child_membership_status($child_user) {
 }
 
 /**
- * Link a child to a parent account (any member with a transaction can be linked)
+ * Request to link a child's member account to a parent's family dashboard.
+ *
+ * Linking gives the parent the child's details and lets them pause or cancel
+ * the child's billing, so it has to be confirmed by whoever controls the
+ * child's membership: we email a confirmation link to the email address on
+ * the child's member account, and the link only takes effect when it's
+ * clicked. Children are matched by exact email or username only, and the
+ * response never reveals whether an account exists.
+ *
+ * Staff can link directly.
+ *
+ * @return array{success:bool, message:string, pending?:bool}
  */
 function wcb_link_child_to_parent($parent_user_id, $child_identifier) {
     global $wpdb;
@@ -490,61 +501,145 @@ function wcb_link_child_to_parent($parent_user_id, $child_identifier) {
     $wcb_mentoring_id = 1738;
     $competitive_team_id = 1932;
 
-    // Find child user by email, username, or display name
-    $child_user = get_user_by('email', $child_identifier);
-    if (!$child_user) {
-        $child_user = get_user_by('login', $child_identifier);
+    $child_identifier = trim($child_identifier);
+    $generic_message = 'Thanks. If that email or username belongs to a West City Boxing member, we have emailed a confirmation link to the email address on their membership. The member will appear on your dashboard once that link is clicked. The link is valid for 7 days.';
+
+    // Limit requests so the form can't be used to send lots of emails.
+    $rate_key = 'wcb_link_requests_' . (int) $parent_user_id;
+    $recent = (int) get_transient($rate_key);
+    if ($recent >= 5) {
+        return ['success' => false, 'message' => 'Too many link requests. Please try again in an hour, or contact West City Boxing.'];
     }
-    if (!$child_user) {
-        // Try to find by display name
-        $users = get_users([
-            'search' => $child_identifier,
-            'search_columns' => ['display_name']
-        ]);
-        if (!empty($users)) {
-            $child_user = $users[0];
-        }
+    set_transient($rate_key, $recent + 1, HOUR_IN_SECONDS);
+
+    // Exact email or username only.
+    $child_user = is_email($child_identifier) ? get_user_by('email', $child_identifier) : get_user_by('login', $child_identifier);
+
+    if (!$child_user || (int) $child_user->ID === (int) $parent_user_id || $child_user->user_login === 'bwgdev') {
+        return ['success' => true, 'pending' => true, 'message' => $generic_message];
     }
 
-    if (!$child_user) {
-        return ['success' => false, 'message' => 'No user found with that email, username, or name.'];
+    $linked_children = get_user_meta($parent_user_id, 'wcb_linked_children', true);
+    if (!is_array($linked_children)) {
+        $linked_children = [];
+    }
+    if (in_array((int) $child_user->ID, array_map('intval', $linked_children), true)) {
+        return ['success' => false, 'message' => $child_user->display_name . ' is already linked to your account.'];
     }
 
-    // Check if this user has ANY membership transaction (active, expired, waitlist, etc.)
-    // This allows parents to link children who need to re-enroll
+    // Only member accounts can be linked (any membership record, so parents
+    // can link children who need to re-enrol).
     $has_membership = $wpdb->get_var($wpdb->prepare("
         SELECT COUNT(*)
-        FROM {$wpdb->users} u
-        JOIN {$txn_table} t ON u.ID = t.user_id
-        WHERE u.ID = %d
+        FROM {$txn_table} t
+        WHERE t.user_id = %d
         AND t.status IN ('confirmed', 'complete')
         AND t.product_id NOT IN (%d, %d)
-        AND u.user_login != 'bwgdev'
     ", $child_user->ID, $wcb_mentoring_id, $competitive_team_id));
 
-    if (!$has_membership) {
-        return ['success' => false, 'message' => $child_user->display_name . ' does not have any membership records in our system.'];
+    if (!$has_membership || empty($child_user->user_email)) {
+        return ['success' => true, 'pending' => true, 'message' => $generic_message];
     }
 
-    // Get current linked children
+    if (function_exists('wcb_is_staff') && wcb_is_staff()) {
+        wcb_complete_parent_link($parent_user_id, $child_user->ID);
+        return ['success' => true, 'message' => $child_user->display_name . ' has been linked to your account!'];
+    }
+
+    // Store a hashed, expiring token on the child and email the link.
+    $token = wp_generate_password(32, false, false);
+    $requests = get_user_meta($child_user->ID, 'wcb_parent_link_requests', true);
+    $requests = is_array($requests) ? $requests : [];
+    foreach ($requests as $hash => $request) {
+        if (empty($request['expires']) || $request['expires'] < time()) {
+            unset($requests[$hash]);
+        }
+    }
+    $requests[wp_hash($token)] = [
+        'parent'  => (int) $parent_user_id,
+        'expires' => time() + 7 * DAY_IN_SECONDS,
+    ];
+    update_user_meta($child_user->ID, 'wcb_parent_link_requests', $requests);
+
+    $parent = get_userdata($parent_user_id);
+    $confirm_url = add_query_arg([
+        'wcb_confirm_parent_link' => $token,
+        'member' => $child_user->ID,
+    ], home_url('/'));
+
+    $subject = 'Confirm family dashboard access for ' . $child_user->display_name;
+    $body = "Hi,\n\n"
+        . $parent->display_name . ' (' . $parent->user_email . ') has asked to link ' . $child_user->display_name
+        . "'s West City Boxing membership to their family dashboard. Once linked, they can see the membership details and pause or cancel the membership.\n\n"
+        . "If this is you, or someone you're happy to have access, confirm here:\n\n"
+        . $confirm_url . "\n\n"
+        . "This link is valid for 7 days. If you weren't expecting this, you can ignore this email and nothing will change.\n\n"
+        . "West City Boxing\n";
+
+    wp_mail($child_user->user_email, $subject, $body);
+
+    return ['success' => true, 'pending' => true, 'message' => $generic_message];
+}
+
+/**
+ * Link a child to a parent (after confirmation, or by staff).
+ */
+function wcb_complete_parent_link($parent_user_id, $child_user_id) {
     $linked_children = get_user_meta($parent_user_id, 'wcb_linked_children', true);
     if (!is_array($linked_children)) {
         $linked_children = [];
     }
 
-    // Add child if not already linked
-    if (!in_array($child_user->ID, $linked_children)) {
-        $linked_children[] = $child_user->ID;
+    if (!in_array((int) $child_user_id, array_map('intval', $linked_children), true)) {
+        $linked_children[] = (int) $child_user_id;
         update_user_meta($parent_user_id, 'wcb_linked_children', $linked_children);
-
-        // Also add parent reference to child
-        update_user_meta($child_user->ID, 'wcb_parent_user', $parent_user_id);
-
-        return ['success' => true, 'message' => $child_user->display_name . ' has been linked to your account!'];
     }
 
-    return ['success' => false, 'message' => $child_user->display_name . ' is already linked to your account.'];
+    update_user_meta($child_user_id, 'wcb_parent_user', (int) $parent_user_id);
 }
+
+/**
+ * Handle the confirmation link from the email.
+ */
+function wcb_handle_parent_link_confirmation() {
+    if (empty($_GET['wcb_confirm_parent_link']) || empty($_GET['member'])) {
+        return;
+    }
+
+    $token = sanitize_text_field(wp_unslash($_GET['wcb_confirm_parent_link']));
+    $child_id = absint($_GET['member']);
+    $requests = get_user_meta($child_id, 'wcb_parent_link_requests', true);
+    $hash = wp_hash($token);
+
+    nocache_headers();
+
+    if (!is_array($requests) || empty($requests[$hash]) || $requests[$hash]['expires'] < time()) {
+        wp_die(
+            '<p>This confirmation link is invalid or has expired.</p><p>Please ask for a new link from the family dashboard, or contact West City Boxing.</p>',
+            'Link expired',
+            ['response' => 200, 'link_url' => home_url('/'), 'link_text' => 'Go to West City Boxing']
+        );
+    }
+
+    $parent_id = (int) $requests[$hash]['parent'];
+    unset($requests[$hash]);
+    update_user_meta($child_id, 'wcb_parent_link_requests', $requests);
+
+    $parent = get_userdata($parent_id);
+    $child = get_userdata($child_id);
+    if (!$parent || !$child) {
+        wp_die('<p>This confirmation link is no longer valid.</p>', 'Link expired', ['response' => 200]);
+    }
+
+    wcb_complete_parent_link($parent_id, $child_id);
+
+    wp_die(
+        '<p>Thanks. ' . esc_html($child->display_name) . ' is now linked to ' . esc_html($parent->display_name) . '\'s family dashboard.</p>',
+        'Family dashboard linked',
+        ['response' => 200, 'link_url' => home_url('/family-dashboard/'), 'link_text' => 'Go to the family dashboard']
+    );
+}
+add_action('template_redirect', 'wcb_handle_parent_link_confirmation', 1);
 
 /**
  * Parent Invitation System Functions

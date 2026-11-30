@@ -148,9 +148,9 @@ function wcb_competitions_table_shortcode($atts) {
                     
                     // Debug student field data (only when debug parameter is set)
                     if (current_user_can('administrator') && isset($_GET['debug'])) {
-                        error_log('=== COMPETITION DEBUG ID: ' . $competition->ID . ' ===');
-                        error_log('Student Involved Raw: ' . print_r($student_involved, true));
-                        error_log('Student Involved Type: ' . gettype($student_involved));
+                        wcb_debug_log('=== COMPETITION DEBUG ID: ' . $competition->ID . ' ===');
+                        wcb_debug_log('Student Involved Raw: ' . print_r($student_involved, true));
+                        wcb_debug_log('Student Involved Type: ' . gettype($student_involved));
                     }
                     
                     // Process student data using same logic as single competition page
@@ -202,12 +202,12 @@ function wcb_competitions_table_shortcode($atts) {
                     
                     // Debug info
                     if (current_user_can('administrator') && isset($_GET['debug'])) {
-                        error_log('=== COMPETITION DEBUG ID: ' . $competition->ID . ' ===');
-                        error_log('Students Involved (new): ' . print_r($students_involved, true));
-                        error_log('Student Detailed Results: ' . print_r($student_detailed_results, true));
-                        error_log('Student Involved (legacy): ' . print_r($student_involved, true));
-                        error_log('Final Student Display: ' . $student_display);
-                        error_log('Processed Students Count: ' . count($processed_students));
+                        wcb_debug_log('=== COMPETITION DEBUG ID: ' . $competition->ID . ' ===');
+                        wcb_debug_log('Students Involved (new): ' . print_r($students_involved, true));
+                        wcb_debug_log('Student Detailed Results: ' . print_r($student_detailed_results, true));
+                        wcb_debug_log('Student Involved (legacy): ' . print_r($student_involved, true));
+                        wcb_debug_log('Final Student Display: ' . $student_display);
+                        wcb_debug_log('Processed Students Count: ' . count($processed_students));
                     }
                     ?>
                     <tr>

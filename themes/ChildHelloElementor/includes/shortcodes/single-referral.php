@@ -115,7 +115,7 @@ function single_referral_shortcode($atts) {
             }
         } catch (Exception $e) {
             // Log error for debugging but don't break the page
-            error_log('Invalid date format in referral ' . $referral_id . ': ' . $date_of_birth);
+            wcb_debug_log('Invalid date format in referral ' . $referral_id . ': ' . $date_of_birth);
             $age = '';
         }
     }

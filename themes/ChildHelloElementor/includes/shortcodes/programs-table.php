@@ -1299,7 +1299,7 @@ function wcb_ajax_load_program_details() {
     if ($is_school) {
         wcb_debug_log("Rendering School Details: ID={$program_id}, Title={$program_title}, Students=" . count($members));
         if (empty($members)) {
-            error_log("WARNING: No students found for school {$program_id}. ACF field might not be configured correctly.");
+            wcb_debug_log("WARNING: No students found for school {$program_id}. ACF field might not be configured correctly.");
         }
     }
     ?>

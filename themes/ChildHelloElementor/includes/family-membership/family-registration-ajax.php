@@ -366,7 +366,7 @@ function wcb_ajax_link_child_to_parent() {
     if ($result['success']) {
         wp_send_json_success([
             'message' => $result['message'],
-            'reload' => true
+            'reload' => empty($result['pending'])
         ]);
     } else {
         wp_send_json_error($result['message']);
@@ -649,65 +649,149 @@ add_action('wp_ajax_wcb_simple_parent_registration', 'wcb_ajax_simple_parent_reg
 add_action('wp_ajax_nopriv_wcb_simple_parent_registration', 'wcb_ajax_simple_parent_registration');
 
 /**
+ * Check the request for a family-dashboard billing action and return the
+ * linked child's ID, or send a JSON error.
+ */
+function wcb_family_billing_request_child_id() {
+    if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'wcb_nonce')) {
+        wp_send_json_error('Security check failed');
+    }
+
+    if (!is_user_logged_in()) {
+        wp_send_json_error('You must be logged in');
+    }
+
+    $child_id = intval($_POST['child_id'] ?? 0);
+    $linked_children = get_user_meta(get_current_user_id(), 'wcb_linked_children', true);
+
+    if (!$child_id || !is_array($linked_children) || !in_array($child_id, array_map('intval', $linked_children), true)) {
+        wp_send_json_error('You do not have permission to manage this subscription');
+    }
+
+    return $child_id;
+}
+
+/**
+ * Cancel, pause or resume a child's paid subscriptions through MemberPress,
+ * so the change is made in Stripe as well as on the website.
+ *
+ * Previously these buttons only changed the status in the website database,
+ * so Stripe kept charging. MemberPress's own subscription routines stop or
+ * restart the billing at Stripe and record the change (and its emails and
+ * events) exactly as if it was done from MemberPress itself.
+ *
+ * Free memberships (e.g. Competitive Team) have no billing and are left alone.
+ *
+ * @param int    $child_id Linked child's user ID.
+ * @param string $action   'cancel', 'suspend' or 'resume'.
+ * @return array{done:int, failed:int, found:int}
+ */
+function wcb_family_change_subscriptions($child_id, $action) {
+    global $wpdb;
+
+    $from_statuses = [
+        'cancel'  => ['active', 'suspended'],
+        'suspend' => ['active'],
+        'resume'  => ['suspended'],
+    ][$action];
+
+    $placeholders = implode(',', array_fill(0, count($from_statuses), '%s'));
+    $sub_ids = $wpdb->get_col($wpdb->prepare(
+        "SELECT id FROM {$wpdb->prefix}mepr_subscriptions
+         WHERE user_id = %d AND status IN ($placeholders) AND price > 0
+         ORDER BY created_at DESC",
+        array_merge([$child_id], $from_statuses)
+    ));
+
+    $result = ['done' => 0, 'failed' => 0, 'found' => count($sub_ids)];
+
+    foreach ($sub_ids as $sub_id) {
+        $sub = new MeprSubscription($sub_id);
+        if (empty($sub->id)) {
+            continue;
+        }
+
+        try {
+            // A paused Stripe subscription has already been stopped at Stripe,
+            // so cancelling it only needs recording here.
+            if ($action === 'cancel' && $sub->status === MeprSubscription::$suspended_str) {
+                $sub->status = MeprSubscription::$cancelled_str;
+                $sub->store();
+                $result['done']++;
+                continue;
+            }
+
+            $capability = [
+                'cancel'  => 'cancel-subscriptions',
+                'suspend' => 'suspend-subscriptions',
+                'resume'  => 'resume-subscriptions',
+            ][$action];
+
+            if ($sub->can($capability)) {
+                $pm = $sub->payment_method();
+                if ($action === 'cancel') {
+                    $pm->process_cancel_subscription($sub->id);
+                } elseif ($action === 'suspend') {
+                    $pm->process_suspend_subscription($sub->id);
+                } else {
+                    $pm->process_resume_subscription($sub->id);
+                }
+                $result['done']++;
+            } elseif (in_array($sub->gateway, [MeprTransaction::$manual_gateway_str, MeprTransaction::$free_gateway_str], true)) {
+                // Manual/free subscriptions are not billed by Stripe.
+                $sub->status = [
+                    'cancel'  => MeprSubscription::$cancelled_str,
+                    'suspend' => MeprSubscription::$suspended_str,
+                    'resume'  => MeprSubscription::$active_str,
+                ][$action];
+                $sub->store();
+                $result['done']++;
+            } else {
+                $result['failed']++;
+                error_log(sprintf('WCB family dashboard: %s not supported for subscription %d', $action, $sub->id));
+            }
+        } catch (Exception $e) {
+            $result['failed']++;
+            error_log(sprintf('WCB family dashboard: %s failed for subscription %d: %s', $action, $sub->id, $e->getMessage()));
+        }
+    }
+
+    return $result;
+}
+
+/**
+ * Send the JSON response for a family-dashboard billing action.
+ */
+function wcb_family_billing_response($child_id, $result, $success_message, $none_message) {
+    if ($result['found'] === 0) {
+        wp_send_json_error($none_message);
+    }
+
+    if ($result['failed'] > 0) {
+        wp_send_json_error('We could not update this subscription automatically. Please contact West City Boxing and we will sort it out for you.');
+    }
+
+    $child_user = get_user_by('id', $child_id);
+    $child_name = $child_user ? $child_user->display_name : 'Member';
+
+    wp_send_json_success([
+        'message' => sprintf($success_message, $child_name),
+    ]);
+}
+
+/**
  * Cancel Subscription AJAX Handler
  */
 function wcb_ajax_cancel_subscription() {
-    // Verify nonce
-    if (!wp_verify_nonce($_POST['nonce'], 'wcb_nonce')) {
-        wp_send_json_error('Security check failed');
-        return;
-    }
+    $child_id = wcb_family_billing_request_child_id();
+    $result = wcb_family_change_subscriptions($child_id, 'cancel');
 
-    // Check if user is logged in
-    if (!is_user_logged_in()) {
-        wp_send_json_error('You must be logged in');
-        return;
-    }
-
-    $child_id = intval($_POST['child_id']);
-    $parent_user_id = get_current_user_id();
-
-    // Verify this child is linked to the parent
-    $linked_children = get_user_meta($parent_user_id, 'wcb_linked_children', true);
-    if (!is_array($linked_children) || !in_array($child_id, $linked_children)) {
-        wp_send_json_error('You do not have permission to manage this subscription');
-        return;
-    }
-
-    // Get child's subscription
-    global $wpdb;
-    $subscription_table = $wpdb->prefix . 'mepr_subscriptions';
-
-    $subscription = $wpdb->get_row($wpdb->prepare(
-        "SELECT * FROM $subscription_table
-         WHERE user_id = %d
-         AND status = 'active'
-         ORDER BY created_at DESC
-         LIMIT 1",
-        $child_id
-    ));
-
-    if (!$subscription) {
-        wp_send_json_error('No active subscription found');
-        return;
-    }
-
-    // Cancel the subscription (set status to cancelled)
-    $result = $wpdb->update(
-        $subscription_table,
-        ['status' => 'cancelled'],
-        ['id' => $subscription->id],
-        ['%s'],
-        ['%d']
+    wcb_family_billing_response(
+        $child_id,
+        $result,
+        '%s\'s subscription has been cancelled and will not be charged again. The membership stays active until the end of the period already paid for.',
+        'No active subscription found'
     );
-
-    if ($result !== false) {
-        wp_send_json_success([
-            'message' => 'Subscription cancelled successfully. The membership will remain active until the current billing period ends.'
-        ]);
-    } else {
-        wp_send_json_error('Failed to cancel subscription. Please try again.');
-    }
 }
 add_action('wp_ajax_wcb_cancel_subscription', 'wcb_ajax_cancel_subscription');
 
@@ -715,66 +799,15 @@ add_action('wp_ajax_wcb_cancel_subscription', 'wcb_ajax_cancel_subscription');
  * Pause Subscription AJAX Handler
  */
 function wcb_ajax_pause_subscription() {
-    // Verify nonce
-    if (!wp_verify_nonce($_POST['nonce'], 'wcb_nonce')) {
-        wp_send_json_error('Security check failed');
-        return;
-    }
+    $child_id = wcb_family_billing_request_child_id();
+    $result = wcb_family_change_subscriptions($child_id, 'suspend');
 
-    // Check if user is logged in
-    if (!is_user_logged_in()) {
-        wp_send_json_error('You must be logged in');
-        return;
-    }
-
-    $child_id = intval($_POST['child_id']);
-    $parent_user_id = get_current_user_id();
-
-    // Verify this child is linked to the parent
-    $linked_children = get_user_meta($parent_user_id, 'wcb_linked_children', true);
-    if (!is_array($linked_children) || !in_array($child_id, $linked_children)) {
-        wp_send_json_error('You do not have permission to manage this subscription');
-        return;
-    }
-
-    // Get child's active subscription
-    global $wpdb;
-    $subscription_table = $wpdb->prefix . 'mepr_subscriptions';
-
-    $subscription = $wpdb->get_row($wpdb->prepare(
-        "SELECT * FROM $subscription_table
-         WHERE user_id = %d
-         AND status = 'active'
-         ORDER BY created_at DESC
-         LIMIT 1",
-        $child_id
-    ));
-
-    if (!$subscription) {
-        wp_send_json_error('No active subscription found');
-        return;
-    }
-
-    // Pause the subscription (set status to suspended - MemberPress uses 'suspended' for paused)
-    $result = $wpdb->update(
-        $subscription_table,
-        ['status' => 'suspended'],
-        ['id' => $subscription->id],
-        ['%s'],
-        ['%d']
+    wcb_family_billing_response(
+        $child_id,
+        $result,
+        '%s\'s subscription has been paused and billing has stopped. You can resume it at any time from this dashboard.',
+        'No active subscription found'
     );
-
-    if ($result !== false) {
-        // Get child user for display name
-        $child_user = get_user_by('id', $child_id);
-        $child_name = $child_user ? $child_user->display_name : 'Member';
-        
-        wp_send_json_success([
-            'message' => $child_name . '\'s subscription has been paused. They can resume it at any time from the member dashboard.'
-        ]);
-    } else {
-        wp_send_json_error('Failed to pause subscription. Please try again.');
-    }
 }
 add_action('wp_ajax_wcb_pause_subscription', 'wcb_ajax_pause_subscription');
 
@@ -782,66 +815,15 @@ add_action('wp_ajax_wcb_pause_subscription', 'wcb_ajax_pause_subscription');
  * Resume Subscription AJAX Handler
  */
 function wcb_ajax_resume_subscription() {
-    // Verify nonce
-    if (!wp_verify_nonce($_POST['nonce'], 'wcb_nonce')) {
-        wp_send_json_error('Security check failed');
-        return;
-    }
+    $child_id = wcb_family_billing_request_child_id();
+    $result = wcb_family_change_subscriptions($child_id, 'resume');
 
-    // Check if user is logged in
-    if (!is_user_logged_in()) {
-        wp_send_json_error('You must be logged in');
-        return;
-    }
-
-    $child_id = intval($_POST['child_id']);
-    $parent_user_id = get_current_user_id();
-
-    // Verify this child is linked to the parent
-    $linked_children = get_user_meta($parent_user_id, 'wcb_linked_children', true);
-    if (!is_array($linked_children) || !in_array($child_id, $linked_children)) {
-        wp_send_json_error('You do not have permission to manage this subscription');
-        return;
-    }
-
-    global $wpdb;
-    $subscription_table = $wpdb->prefix . 'mepr_subscriptions';
-
-    // Find the paused (suspended) subscription
-    $subscription = $wpdb->get_row($wpdb->prepare(
-        "SELECT * FROM $subscription_table
-         WHERE user_id = %d
-         AND status = 'suspended'
-         ORDER BY created_at DESC
-         LIMIT 1",
-        $child_id
-    ));
-
-    if (!$subscription) {
-        wp_send_json_error('No paused subscription found');
-        return;
-    }
-
-    // Resume the subscription (set status back to active)
-    $result = $wpdb->update(
-        $subscription_table,
-        ['status' => 'active'],
-        ['id' => $subscription->id],
-        ['%s'],
-        ['%d']
+    wcb_family_billing_response(
+        $child_id,
+        $result,
+        '%s\'s subscription has been resumed and billing has restarted.',
+        'No paused subscription found'
     );
-
-    if ($result !== false) {
-        // Get child user for display name
-        $child_user = get_user_by('id', $child_id);
-        $child_name = $child_user ? $child_user->display_name : 'Member';
-        
-        wp_send_json_success([
-            'message' => $child_name . '\'s subscription has been resumed. Billing will continue from the next billing cycle.'
-        ]);
-    } else {
-        wp_send_json_error('Failed to resume subscription. Please try again.');
-    }
 }
 add_action('wp_ajax_wcb_resume_subscription', 'wcb_ajax_resume_subscription');
 
@@ -849,48 +831,49 @@ add_action('wp_ajax_wcb_resume_subscription', 'wcb_ajax_resume_subscription');
  * Get Stripe Customer Portal URL AJAX Handler
  */
 function wcb_ajax_get_stripe_portal() {
-    // Verify nonce
-    if (!wp_verify_nonce($_POST['nonce'], 'wcb_nonce')) {
-        wp_send_json_error('Security check failed');
-        return;
+    $child_id = wcb_family_billing_request_child_id();
+    $contact_message = 'Billing details can\'t be opened online for this member right now. Please contact West City Boxing and we will help.';
+
+    global $wpdb;
+    $sub_id = $wpdb->get_var($wpdb->prepare(
+        "SELECT id FROM {$wpdb->prefix}mepr_subscriptions
+         WHERE user_id = %d AND price > 0 AND status IN ('active', 'suspended')
+         ORDER BY created_at DESC LIMIT 1",
+        $child_id
+    ));
+
+    if (!$sub_id) {
+        wp_send_json_error('No paid subscription found for this member.');
     }
 
-    // Check if user is logged in
-    if (!is_user_logged_in()) {
-        wp_send_json_error('You must be logged in');
-        return;
+    $sub = new MeprSubscription($sub_id);
+    $pm  = $sub->payment_method();
+    if (!($pm instanceof MeprStripeGateway)) {
+        wp_send_json_error($contact_message);
     }
 
-    $child_id = intval($_POST['child_id']);
-    $parent_user_id = get_current_user_id();
-
-    // Verify this child is linked to the parent
-    $linked_children = get_user_meta($parent_user_id, 'wcb_linked_children', true);
-    if (!is_array($linked_children) || !in_array($child_id, $linked_children)) {
-        wp_send_json_error('You do not have permission to access this portal');
-        return;
+    $customer_id = (new MeprUser($child_id))->get_stripe_customer_id($pm->get_meta_gateway_id());
+    if (empty($customer_id)) {
+        wp_send_json_error($contact_message);
     }
 
-    // Get child user
-    $child_user = get_user_by('ID', $child_id);
-    if (!$child_user) {
-        wp_send_json_error('Member not found');
-        return;
+    // A real, single-use Stripe Customer Portal session for this customer.
+    try {
+        $session = $pm->send_stripe_request('billing_portal/sessions', [
+            'customer'   => $customer_id,
+            'return_url' => wp_get_referer() ?: home_url('/'),
+        ], 'post');
+    } catch (Exception $e) {
+        error_log(sprintf('WCB family dashboard: Stripe portal session failed for subscription %d: %s', $sub->id, $e->getMessage()));
+        wp_send_json_error($contact_message);
     }
 
-    // Try to get Stripe customer ID from MemberPress
-    $stripe_customer_id = get_user_meta($child_id, 'mepr_stripe_customer_id', true);
-
-    if ($stripe_customer_id) {
-        // Generate Stripe customer portal URL
-        $portal_url = 'https://billing.stripe.com/p/login/' . $stripe_customer_id;
-    } else {
-        // Fallback to general Stripe billing portal
-        $portal_url = 'https://billing.stripe.com/';
+    if (empty($session['url'])) {
+        wp_send_json_error($contact_message);
     }
 
     wp_send_json_success([
-        'portal_url' => $portal_url,
+        'portal_url' => $session['url'],
         'message' => 'Opening Stripe Customer Portal...'
     ]);
 }
