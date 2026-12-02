@@ -75,6 +75,7 @@ function wcb_load_files() {
         'shortcodes/competitions-table.php',
         'shortcodes/community-class.php',
         'shortcodes/single-referral.php',
+        'shortcodes/inplace-pager.php',
         
         // Admin (settings pages)
         'admin/instructors-settings.php',

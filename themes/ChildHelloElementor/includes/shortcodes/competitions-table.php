@@ -17,7 +17,8 @@ function wcb_competitions_table_shortcode($atts) {
     $search = isset($_GET['search']) ? sanitize_text_field($_GET['search']) : '';
     $date_from = isset($_GET['date_from']) ? sanitize_text_field($_GET['date_from']) : '';
     $date_to = isset($_GET['date_to']) ? sanitize_text_field($_GET['date_to']) : '';
-    $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+    // 'comp_page', not 'page': WordPress reserves ?page= and redirects it away on pages.
+    $page = isset($_GET['comp_page']) ? max(1, intval($_GET['comp_page'])) : 1;
     $limit = intval($atts['limit']);
     $offset = ($page - 1) * $limit;
 
@@ -66,12 +67,12 @@ function wcb_competitions_table_shortcode($atts) {
 
     ob_start();
     ?>
-    <div class="all-competitions-container">
+    <div class="all-competitions-container" data-wcb-pager="competitions" data-wcb-page-param="comp_page">
         <!-- Table Header -->
         <div class="competitions-header">
             <div class="competitions-title-section">
                 <h3><span class="dashicons dashicons-awards"></span> Competitions</h3>
-                <span class="competitions-count"><?php echo count($competitions); ?> competitions total</span>
+                <span class="competitions-count"><?php echo intval($total_count); ?> competitions total</span>
             </div>
             <div class="competitions-filter-actions">
                 <a href="/log-competition" class="btn-log-simple btn-log-competition">
@@ -100,7 +101,7 @@ function wcb_competitions_table_shortcode($atts) {
                            class="filter-input">
                     <button type="submit" class="filter-submit">Filter</button>
                     <?php if ($search || $date_from || $date_to): ?>
-                    <a href="?" class="filter-clear">Clear</a>
+                    <a href="<?php echo esc_url(remove_query_arg(['search', 'date_from', 'date_to', 'comp_page', 'page'])); ?>" class="filter-clear">Clear</a>
                     <?php endif; ?>
                 </div>
                 <?php endif; ?>
@@ -274,7 +275,7 @@ function wcb_competitions_table_shortcode($atts) {
         <?php if ($total_pages > 1): ?>
         <div class="pagination">
             <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-            <a href="?<?php echo http_build_query(array_merge($_GET, ['page' => $i])); ?>" 
+            <a href="<?php echo esc_url(add_query_arg('comp_page', $i, remove_query_arg('page'))); ?>" 
                class="page-link <?php echo $i === $page ? 'active' : ''; ?>">
                 <?php echo $i; ?>
             </a>
@@ -770,6 +771,7 @@ function wcb_competitions_table_shortcode($atts) {
     }
     </style>
     <?php
+    wcb_print_inplace_pager_script();
     return ob_get_clean();
 }
 add_shortcode('wcb_competitions_table', 'wcb_competitions_table_shortcode');

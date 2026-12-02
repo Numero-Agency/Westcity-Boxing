@@ -14,7 +14,8 @@ function wcb_referrals_dashboard_shortcode($atts) {
         ], $atts);
     
     // Get pagination
-    $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+    // 'ref_page', not 'page': WordPress reserves ?page= and redirects it away on pages.
+    $page = isset($_GET['ref_page']) ? max(1, intval($_GET['ref_page'])) : 1;
     $limit = intval($atts['limit']);
     $offset = ($page - 1) * $limit;
     
@@ -41,7 +42,7 @@ function wcb_referrals_dashboard_shortcode($atts) {
     
     ob_start();
     ?>
-    <div class="all-referrals-container">
+    <div class="all-referrals-container" data-wcb-pager="referrals" data-wcb-page-param="ref_page" data-wcb-pager-keep-table="1">
         
         <?php if ($atts['show_stats'] === 'true'): ?>
         <!-- Statistics Cards -->
@@ -239,7 +240,7 @@ function wcb_referrals_dashboard_shortcode($atts) {
         <?php if ($total_pages > 1): ?>
         <div class="pagination">
             <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-            <a href="?page=<?php echo $i; ?>" 
+            <a href="<?php echo esc_url(add_query_arg('ref_page', $i, remove_query_arg('page'))); ?>" 
                class="page-link <?php echo $i === $page ? 'active' : ''; ?>">
                 <?php echo $i; ?>
             </a>
@@ -835,6 +836,7 @@ function wcb_referrals_dashboard_shortcode($atts) {
     </script>
     
     <?php
+    wcb_print_inplace_pager_script();
     wp_reset_postdata();
     return ob_get_clean();
         
